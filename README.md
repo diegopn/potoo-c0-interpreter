@@ -42,25 +42,36 @@ int main() {
 }
 ```
 
+## Development
+
+Use Rust 1.93 or later for local development. Run these commands from the repository root:
+
+```sh
+cargo fmt --all -- --check
+cargo check --locked
+cargo test --locked --all-targets
+```
+
+## License
+
+This project is licensed under [GPL-3.0-or-later](LICENSE).
+
+## Support
+
+If this interpreter is useful in your work, you can support its continued development:
+
+<p align="left">
+  <a href="https://github.com/sponsors/diegopn"><img alt="Become a sponsor" src="https://img.shields.io/badge/Become_a_sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white"></a>
+</p>
+
+## Project policies
+
+- [Code of conduct](CODE_OF_CONDUCT.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
+- [GPL-3.0-or-later license](LICENSE)
+
 ## Standalone command-line runner
-
-### Install from source
-
-Install Rust 1.93 or later, then install the CLI from the stable `main` branch:
-
-```sh
-cargo install --git https://github.com/diegopn/potoo-c0-interpreter.git --branch main --locked --bin potoo-c0
-```
-
-Alternatively, clone the repository and install the checked-out source:
-
-```sh
-git clone --branch main https://github.com/diegopn/potoo-c0-interpreter.git
-cd potoo-c0-interpreter
-cargo install --path . --locked --bin potoo-c0
-```
-
-Cargo places the installed executable in its configured binary directory. Include that directory in your `PATH` to run `potoo-c0` from any folder. The CLI's image file support uses FFmpeg; the remaining language features do not require image decoding or encoding.
 
 ### Command-line usage
 
@@ -82,17 +93,17 @@ The executable invokes `int main()`, prints the returned integer, and exits succ
 
 Source and runtime failures are written to standard error with source locations when available, and the CLI exits unsuccessfully.
 
-### Install prebuilt binaries
+## Install a prebuilt runner
 
-The v0.1.1 release provides native CLI packages for Linux x86_64 (GNU), Windows x86_64 (MSVC), Intel macOS x86_64, and Apple silicon macOS arm64. Download your platform's archive and `SHA256SUMS` from the [latest release](https://github.com/diegopn/potoo-c0-interpreter/releases/latest), then run the commands below from the folder containing both files. Each archive contains `potoo-c0` (or `potoo-c0.exe` on Windows) and the repository license. The release package does not include `hello.c0`; use the sample from [Source example](#source-example) or your own C0 file.
+The v0.2.0 release provides native CLI packages for Linux x86_64 (GNU), Windows x86_64 (MSVC), Intel macOS x86_64, and Apple silicon macOS arm64. Download your platform's archive and `SHA256SUMS` from the [latest release](https://github.com/diegopn/potoo-c0-interpreter/releases/latest), then run the commands below from the folder containing both files. Each archive contains `potoo-c0` (or `potoo-c0.exe` on Windows) and the repository license. The release package does not include `hello.c0`; use the sample from [Source example](#source-example) or your own C0 file.
 
 The CLI's image file support uses FFmpeg. Other language features do not require image decoding or encoding.
 
-#### Linux x86_64 (GNU)
+### Linux x86_64 (GNU)
 
 ```sh
 set -euo pipefail
-asset="potoo-c0-interpreter-v0.1.1-x86_64-unknown-linux-gnu.tar.gz"
+asset="potoo-c0-interpreter-v0.2.0-x86_64-unknown-linux-gnu.tar.gz"
 grep -F "  $asset" SHA256SUMS | sha256sum --check -
 tar -xzf "$asset"
 mkdir -p "$HOME/.local/bin"
@@ -103,10 +114,10 @@ potoo-c0 hello.c0
 
 To keep the command available in new Linux sessions, add the `export PATH="$HOME/.local/bin:$PATH"` line to your shell profile.
 
-#### Windows x86_64 (MSVC, PowerShell)
+### Windows x86_64 (MSVC, PowerShell)
 
 ```powershell
-$archive = "potoo-c0-interpreter-v0.1.1-x86_64-pc-windows-msvc.zip"
+$archive = "potoo-c0-interpreter-v0.2.0-x86_64-pc-windows-msvc.zip"
 $line = Get-Content .\SHA256SUMS | Where-Object { $_.EndsWith("  $archive") } | Select-Object -First 1
 if (-not $line) { throw "No SHA256SUMS entry found for $archive" }
 $expected = ($line -split '\s+')[0]
@@ -115,17 +126,17 @@ if ($actual -ne $expected) { throw "SHA-256 mismatch for $archive" }
 $installDir = Join-Path $env:USERPROFILE ".local\bin"
 New-Item -ItemType Directory -Force $installDir | Out-Null
 Expand-Archive -LiteralPath $archive -DestinationPath $installDir
-$exe = Join-Path $installDir "potoo-c0-interpreter-v0.1.1-x86_64-pc-windows-msvc\potoo-c0.exe"
+$exe = Join-Path $installDir "potoo-c0-interpreter-v0.2.0-x86_64-pc-windows-msvc\potoo-c0.exe"
 & $exe .\hello.c0
 ```
 
-To run `potoo-c0.exe` from any folder, add `$env:USERPROFILE\.local\bin\potoo-c0-interpreter-v0.1.1-x86_64-pc-windows-msvc` to your user `Path` environment variable in Windows Settings.
+To run `potoo-c0.exe` from any folder, add `$env:USERPROFILE\.local\bin\potoo-c0-interpreter-v0.2.0-x86_64-pc-windows-msvc` to your user `Path` environment variable in Windows Settings.
 
-#### Intel macOS x86_64
+### Intel macOS x86_64
 
 ```sh
 set -euo pipefail
-asset="potoo-c0-interpreter-v0.1.1-x86_64-apple-darwin.tar.gz"
+asset="potoo-c0-interpreter-v0.2.0-x86_64-apple-darwin.tar.gz"
 grep -F "  $asset" SHA256SUMS | shasum -a 256 -c -
 tar -xzf "$asset"
 mkdir -p "$HOME/.local/bin"
@@ -134,11 +145,11 @@ export PATH="$HOME/.local/bin:$PATH"
 potoo-c0 hello.c0
 ```
 
-#### Apple silicon macOS arm64
+### Apple silicon macOS arm64
 
 ```sh
 set -euo pipefail
-asset="potoo-c0-interpreter-v0.1.1-aarch64-apple-darwin.tar.gz"
+asset="potoo-c0-interpreter-v0.2.0-aarch64-apple-darwin.tar.gz"
 grep -F "  $asset" SHA256SUMS | shasum -a 256 -c -
 tar -xzf "$asset"
 mkdir -p "$HOME/.local/bin"
@@ -148,6 +159,24 @@ potoo-c0 hello.c0
 ```
 
 On macOS, add the `export PATH="$HOME/.local/bin:$PATH"` line to `~/.zprofile` to keep the command available in future sessions.
+
+## Install from source
+
+Install Rust 1.93 or later, then install the CLI from the stable `main` branch:
+
+```sh
+cargo install --git https://github.com/diegopn/potoo-c0-interpreter.git --branch main --locked --bin potoo-c0
+```
+
+Alternatively, clone the repository and install the checked-out source:
+
+```sh
+git clone --branch main https://github.com/diegopn/potoo-c0-interpreter.git
+cd potoo-c0-interpreter
+cargo install --path . --locked --bin potoo-c0
+```
+
+Cargo places the installed executable in its configured binary directory. Include that directory in your `PATH` to run `potoo-c0` from any folder. The CLI's image file support uses FFmpeg; the remaining language features do not require image decoding or encoding.
 
 ## Use as a Rust library
 
@@ -175,26 +204,3 @@ For imports, use `parse` with a `SourceResolver`. Implement `RuntimeHost` to pro
 The source resolver supports built-in libraries and external C0 source libraries supplied as an `.h0` header with an optional `.c0` implementation. This interpreter does not load arbitrary libraries through the native C ABI. That is a boundary of this crate: it forbids unsafe Rust and has no native-library loader. Rust itself supports C ABI calls through `unsafe extern` blocks ([Rust Reference](https://doc.rust-lang.org/reference/items/external-blocks.html)). `RuntimeHost` supplies the host-facing console, command-line argument, file, image, and terminal services used by built-in library functions. These services are distinct from C0 language semantics and are not a general native-function dispatcher.
 
 See [reference coverage](REFERENCE-COVERAGE.md) for the implemented reference areas and Rust host boundary.
-
-## Development
-
-```sh
-cargo fmt --all -- --check
-cargo check --locked
-cargo test --locked
-```
-
-## Support
-
-If this interpreter is useful in your work, you can support its continued development:
-
-<p align="left">
-  <a href="https://github.com/sponsors/diegopn"><img alt="Become a sponsor" src="https://img.shields.io/badge/Become_a_sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white"></a>
-</p>
-
-## Project policies
-
-- [Code of conduct](CODE_OF_CONDUCT.md)
-- [Contributing](CONTRIBUTING.md)
-- [Security policy](SECURITY.md)
-- [GPL-3.0-or-later license](LICENSE)
