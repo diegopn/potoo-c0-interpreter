@@ -19,7 +19,16 @@
   <img alt="CLI" src="https://img.shields.io/badge/CLI-6A4C93?style=for-the-badge">
 </p>
 
-Originally developed as part of the Potoo IDE project, this interpreter is an independent Rust software package intended to be distributed separately from the IDE. It can be embedded as a library in other Rust projects or run as a standalone command-line tool on Linux, macOS, and Windows.
+Run C0.2 course programs through an independent interpreter, CLI, or Rust library.
+
+**Key features**
+
+- Interpret C0 declarations, functions, statements, arrays, structs, and pointers.
+- Check pointer and array operations with source-located bounds and arithmetic diagnostics.
+- Run assertions and optionally enable function contracts and loop invariants.
+- Load built-in C0 libraries, source imports, and documented .h0 or optional .c0 libraries.
+- Provide file, image, and terminal services through the host API; arbitrary native C libraries are not loaded.
+
 
 C0 is a programming language and a safe subset of C, not a pseudolanguage. This interpreter targets C0.2, compiler revision 707.
 
