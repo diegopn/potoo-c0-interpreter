@@ -19,7 +19,16 @@
   <img alt="CLI" src="https://img.shields.io/badge/CLI-6A4C93?style=for-the-badge">
 </p>
 
-Originally developed as part of the Potoo IDE project, this interpreter is an independent Rust software package intended to be distributed separately from the IDE. It can be embedded as a library in other Rust projects or run as a standalone command-line tool on Linux, macOS, and Windows.
+Run C0.2 course programs through an independent interpreter, CLI, or Rust library.
+
+**Key features**
+
+- Interpret C0 declarations, functions, statements, arrays, structs, and pointers.
+- Check pointer and array operations with source-located bounds and arithmetic diagnostics.
+- Run assertions and optionally enable function contracts and loop invariants.
+- Load built-in C0 libraries, source imports, and documented .h0 or optional .c0 libraries.
+- Provide file, image, and terminal services through the host API; arbitrary native C libraries are not loaded.
+
 
 C0 is a programming language and a safe subset of C, not a pseudolanguage. This interpreter targets C0.2, compiler revision 707.
 
@@ -51,25 +60,6 @@ cargo fmt --all -- --check
 cargo check --locked
 cargo test --locked --all-targets
 ```
-
-## License
-
-This project is licensed under [GPL-3.0-or-later](LICENSE).
-
-## Support
-
-If this interpreter is useful in your work, you can support its continued development:
-
-<p align="left">
-  <a href="https://github.com/sponsors/diegopn"><img alt="Become a sponsor" src="https://img.shields.io/badge/Become_a_sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white"></a>
-</p>
-
-## Project policies
-
-- [Code of conduct](CODE_OF_CONDUCT.md)
-- [Contributing](CONTRIBUTING.md)
-- [Security policy](SECURITY.md)
-- [GPL-3.0-or-later license](LICENSE)
 
 ## Standalone command-line runner
 
@@ -204,3 +194,29 @@ For imports, use `parse` with a `SourceResolver`. Implement `RuntimeHost` to pro
 The source resolver supports built-in libraries and external C0 source libraries supplied as an `.h0` header with an optional `.c0` implementation. This interpreter does not load arbitrary libraries through the native C ABI. That is a boundary of this crate: it forbids unsafe Rust and has no native-library loader. Rust itself supports C ABI calls through `unsafe extern` blocks ([Rust Reference](https://doc.rust-lang.org/reference/items/external-blocks.html)). `RuntimeHost` supplies the host-facing console, command-line argument, file, image, and terminal services used by built-in library functions. These services are distinct from C0 language semantics and are not a general native-function dispatcher.
 
 See [reference coverage](REFERENCE-COVERAGE.md) for the implemented reference areas and Rust host boundary.
+
+## License
+
+This project is licensed under [GPL-3.0-or-later](LICENSE).
+
+## Support
+
+If this interpreter is useful in your work, you can support its continued development:
+
+<p align="left">
+  <a href="https://github.com/sponsors/diegopn"><img alt="Become a sponsor" src="https://img.shields.io/badge/Become_a_sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white"></a>
+</p>
+
+## Project policies
+
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security Policy](SECURITY.md)
+
+## DOI and citation
+
+No Figshare DOI is assigned for this project. Use the repository's [main branch](https://github.com/diegopn/potoo-c0-interpreter/tree/main) as the source.
+
+Suggested reference (ABNT NBR 6023:2018):
+
+> NASCIMENTO, Diego Pereira do. *C0 Interpreter*. 2026. Programa de computador. Disponível em: https://github.com/diegopn/potoo-c0-interpreter/tree/main. Acesso em: 3 dez. 2026.
