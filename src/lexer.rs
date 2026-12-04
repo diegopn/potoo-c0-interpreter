@@ -37,6 +37,24 @@ pub(crate) fn lex(source: &str, source_id: usize) -> Result<Vec<Token>, Diagnost
 }
 
 fn validate_control_characters(source: &str, source_id: usize) -> Result<(), Diagnostic> {
+    if source.is_ascii() {
+        if let Some(offset) = source.bytes().position(|byte| {
+            byte.is_ascii_control() && !matches!(byte, b'\t' | b'\r' | b'\n' | 0x0b | 0x0c)
+        }) {
+            let mut location = Location::start(source_id);
+            for ch in source[..offset].chars() {
+                if ch == '\n' {
+                    location.line += 1;
+                    location.column = 1;
+                } else {
+                    location.column += 1;
+                }
+            }
+            return Err(location.error("non-printing control character"));
+        }
+        return Ok(());
+    }
+
     let mut location = Location::start(source_id);
     for ch in source.chars() {
         if ch.is_control() && !matches!(ch, '\t' | '\r' | '\n' | '\x0b' | '\x0c') {
@@ -58,6 +76,16 @@ struct Lexer<'a> {
 }
 
 impl Lexer<'_> {
+    fn skip_horizontal_whitespace(&mut self) {
+        let skipped = self
+            .remaining
+            .bytes()
+            .take_while(|byte| matches!(byte, b' ' | b'\t'))
+            .count();
+        self.remaining = &self.remaining[skipped..];
+        self.location.column += skipped;
+    }
+
     fn peek(&self) -> Option<char> {
         self.remaining.chars().next()
     }
@@ -105,7 +133,11 @@ impl Lexer<'_> {
                     self.advance();
                     continue;
                 }
-                ' ' | '\t' | '\r' | '\n' | '\x0b' | '\x0c' => {
+                ' ' | '\t' => {
+                    self.skip_horizontal_whitespace();
+                    continue;
+                }
+                '\r' | '\n' | '\x0b' | '\x0c' => {
                     self.advance();
                     continue;
                 }
