@@ -2,15 +2,15 @@
 
 //! A parser, checker, and interpreter for the C0 programming language.
 
-mod check;
-mod eval;
-mod heap;
+mod analysis;
 mod host;
-mod lexer;
 mod libraries;
-mod parser;
-mod purity;
+mod runtime;
 mod syntax;
+
+pub(crate) use analysis::check;
+pub(crate) use runtime::{eval, heap};
+pub(crate) use syntax::{lexer, parser};
 
 use std::{
     collections::{HashMap, HashSet},
