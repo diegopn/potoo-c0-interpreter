@@ -8,6 +8,9 @@ repository = "https://github.com/diegopn/potoo-c0-interpreter"
 readme = "README.md"
 description = "An independent Rust interpreter for C0, a safe subset of the C programming language."
 
+[profile.release]
+strip = "symbols"
+
 [lib]
 path = "src/lib.rs"
 

@@ -241,11 +241,14 @@ impl Resources {
                 Value::Void
             }
             ("printbool", [Value::Bool(value)]) => {
-                host.write(value.to_string().as_bytes()).map_err(io_error)?;
+                host.write(if *value { b"true" } else { b"false" })
+                    .map_err(io_error)?;
                 Value::Void
             }
             ("printint", [Value::Int(value)]) => {
-                host.write(value.to_string().as_bytes()).map_err(io_error)?;
+                let mut buffer = [0; 11];
+                host.write(decimal_bytes(*value, &mut buffer))
+                    .map_err(io_error)?;
                 Value::Void
             }
             ("printchar", [Value::Char(value)]) => {
@@ -601,6 +604,24 @@ fn ascii_char(byte: u8, location: Location) -> Result<u8, Diagnostic> {
     } else {
         Err(location.error("character code must be between 0 and 127"))
     }
+}
+
+fn decimal_bytes(value: i32, buffer: &mut [u8; 11]) -> &[u8] {
+    let mut magnitude = value.unsigned_abs();
+    let mut start = buffer.len();
+    loop {
+        start -= 1;
+        buffer[start] = b'0' + (magnitude % 10) as u8;
+        magnitude /= 10;
+        if magnitude == 0 {
+            break;
+        }
+    }
+    if value < 0 {
+        start -= 1;
+        buffer[start] = b'-';
+    }
+    &buffer[start..]
 }
 
 fn pointer(heap: &mut Heap, value: Option<Value>) -> Value {

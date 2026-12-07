@@ -306,19 +306,28 @@ impl<'a, H: RuntimeHost> Evaluator<'a, '_, H> {
         if self.options.check_contracts {
             self.function_contracts(target, &args, None, ContractKind::Requires)?;
         }
-        let value = if let Some(function) = definition {
-            let mut frame = Frame::parameters(function, &args);
-            self.block(function.body.as_deref().expect("definition"), &mut frame)?
-                .unwrap_or(Value::Void)
-        } else {
-            self.resources
-                .call(name, &args, self.host, &mut self.heap, location)?
+        let mut frame = definition.map(|function| Frame::parameters(function, &args));
+        let execution = match (definition, frame.as_mut()) {
+            (Some(function), Some(frame)) => self
+                .block(function.body.as_deref().expect("definition"), frame)
+                .map(|value| value.unwrap_or(Value::Void)),
+            (None, None) => self
+                .resources
+                .call(name, &args, self.host, &mut self.heap, location),
+            _ => unreachable!("function frame matches its definition"),
         };
-        if self.options.check_contracts {
-            self.function_contracts(target, &args, Some(&value), ContractKind::Ensures)?;
+        let result = execution.and_then(|value| {
+            if self.options.check_contracts {
+                self.function_contracts(target, &args, Some(&value), ContractKind::Ensures)?;
+            }
+            self.event(DebugEventKind::LeaveFunction, anchor)?;
+            Ok(value)
+        });
+        if self.stack.len() == 1 {
+            self.heap.clear();
         }
-        self.event(DebugEventKind::LeaveFunction, anchor)?;
-        Ok(value)
+        drop(frame);
+        result
     }
 
     fn function_contracts(
