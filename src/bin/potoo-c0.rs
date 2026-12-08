@@ -7,7 +7,7 @@ use std::{
     env,
     ffi::{OsStr, OsString},
     fs,
-    io::{self, BufRead, BufReader, Write},
+    io::{self, BufRead, BufReader, BufWriter, Write},
     path::{Path, PathBuf},
     process::ExitCode,
 };
@@ -84,7 +84,7 @@ fn run() -> Result<(), String> {
 
     let mut host = Console {
         input: io::stdin().lock(),
-        output: io::stdout().lock(),
+        output: BufWriter::new(io::stdout().lock()),
         arguments: program_arguments,
     };
     match checked.run(&mut host, options) {
@@ -170,6 +170,7 @@ impl<I: BufRead, O: Write> RuntimeHost for Console<I, O> {
     }
 
     fn read_line(&mut self) -> io::Result<Option<Vec<u8>>> {
+        self.output.flush()?;
         let mut line = Vec::new();
         if self.input.read_until(b'\n', &mut line)? == 0 {
             return Ok(None);

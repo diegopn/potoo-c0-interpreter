@@ -48,6 +48,78 @@ int main() {
 }
 
 #[test]
+fn conio_integer_and_boolean_output_keep_their_exact_format() {
+    let source = r#"#use <conio>
+int main() {
+    printint(0);
+    printint(-2147483647 - 1);
+    printbool(true);
+    printbool(false);
+    return 0;
+}"#;
+    let mut output = Vec::new();
+
+    run(source, &mut output).unwrap();
+
+    assert_eq!(output, b"0-2147483648truefalse");
+}
+
+#[test]
+fn heap_collection_preserves_live_links_and_collects_unreachable_cycles() {
+    let source = r#"struct node {
+    int value;
+    struct node* next;
+};
+
+int main() {
+    struct node* head = NULL;
+    int i = 0;
+    while (i < 1024) {
+        struct node* node = alloc(struct node);
+        node->value = i;
+        node->next = head;
+        head = node;
+        i = i + 1;
+    }
+
+    int cycles = 0;
+    while (cycles < 1024) {
+        {
+            struct node* cycle = alloc(struct node);
+            cycle->next = cycle;
+        }
+        cycles = cycles + 1;
+    }
+    return head->value + head->next->value;
+}"#;
+
+    assert_eq!(run(source, &mut Vec::new()).unwrap(), 2045);
+}
+
+#[test]
+fn dropping_a_large_live_heap_does_not_recurse_through_pointer_chains() {
+    let source = r#"struct node {
+    int value;
+    struct node* next;
+};
+
+int main() {
+    struct node* head = NULL;
+    int i = 0;
+    while (i < 250000) {
+        struct node* node = alloc(struct node);
+        node->value = i;
+        node->next = head;
+        head = node;
+        i = i + 1;
+    }
+    return head->value;
+}"#;
+
+    assert_eq!(run(source, &mut Vec::new()).unwrap(), 249999);
+}
+
+#[test]
 fn array_access_outside_its_length_returns_a_runtime_diagnostic() {
     let source = r#"int main() {
     int[] values = alloc_array(int, 1);

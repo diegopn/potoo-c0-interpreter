@@ -2,15 +2,15 @@
 
 //! A parser, checker, and interpreter for the C0 programming language.
 
-mod check;
-mod eval;
-mod heap;
+mod analysis;
 mod host;
-mod lexer;
 mod libraries;
-mod parser;
-mod purity;
+mod runtime;
 mod syntax;
+
+pub(crate) use analysis::check;
+pub(crate) use runtime::{eval, heap};
+pub(crate) use syntax::{lexer, parser};
 
 use std::{
     collections::{HashMap, HashSet},
@@ -309,7 +309,9 @@ impl Loader {
                         resolver,
                     )?;
                     self.include_edges[source_id].push(target);
-                    for origin in self.origins[source_id].routes.clone() {
+                    let route_count = self.origins[source_id].routes.len();
+                    for route_index in 0..route_count {
+                        let origin = self.origins[source_id].routes[route_index].clone();
                         self.assign_origin(target, &origin);
                     }
                 }

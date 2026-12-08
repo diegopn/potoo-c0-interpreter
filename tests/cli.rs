@@ -1,6 +1,9 @@
 use std::fs;
-use std::process::Command;
+use std::io::{Read, Write};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc;
+use std::time::Duration;
 
 static NEXT_DIRECTORY: AtomicU64 = AtomicU64::new(0);
 
@@ -54,6 +57,58 @@ fn cli_runs_a_source_file_and_prints_mains_return_value() {
         String::from_utf8_lossy(&output.stderr)
     );
     assert_eq!(output.stdout, b"42\n");
+    assert!(output.stderr.is_empty());
+}
+
+#[test]
+fn cli_flushes_prompt_before_waiting_for_readline_input() {
+    let directory = ProgramDirectory::new();
+    let path = directory.write(
+        "main.c0",
+        "#use <conio>\nint main() { print(\"ready>\"); string answer = readline(); println(answer); return 7; }",
+    );
+    let mut child = Command::new(CLI)
+        .arg(path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdout = child.stdout.take().unwrap();
+    let (sender, receiver) = mpsc::sync_channel(1);
+    let reader = std::thread::spawn(move || {
+        let mut prompt = [0; 6];
+        let result = stdout
+            .read_exact(&mut prompt)
+            .map(|()| prompt)
+            .map_err(|error| error.to_string());
+        let _ = sender.send(result);
+        let mut remainder = Vec::new();
+        stdout.read_to_end(&mut remainder).unwrap();
+        remainder
+    });
+
+    let prompt = match receiver.recv_timeout(Duration::from_secs(5)) {
+        Ok(Ok(prompt)) => prompt,
+        Ok(Err(error)) => panic!("failed to read prompt: {error}"),
+        Err(error) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = reader.join();
+            panic!("prompt was not flushed before input: {error}");
+        }
+    };
+    assert_eq!(&prompt, b"ready>");
+    child.stdin.take().unwrap().write_all(b"hello\n").unwrap();
+    let output = child.wait_with_output().unwrap();
+    let remainder = reader.join().unwrap();
+
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(remainder, b"hello\n7\n");
     assert!(output.stderr.is_empty());
 }
 
