@@ -1,4 +1,5 @@
 use super::*;
+use crate::syntax::Function;
 
 pub(super) type Scope = HashMap<String, Option<Value>>;
 

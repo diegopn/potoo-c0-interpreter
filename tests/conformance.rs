@@ -358,3 +358,20 @@ fn c1_only_generic_and_function_pointers_remain_rejected_by_c0() {
     };
     assert_eq!(diagnostic.kind, DiagnosticKind::Syntax);
 }
+
+#[test]
+fn integer_token_validation_preserves_empty_and_invalid_inputs() {
+    let source = r#"#use <parse>
+int main() {
+    if (!int_tokens("", 10)) return 1;
+    if (!int_tokens("1 2 -3", 10)) return 2;
+    if (int_tokens("1 invalid 3", 10)) return 3;
+    if (!int_tokens("ff 10", 16)) return 4;
+    int[] values = parse_ints("1 -2 3", 10);
+    return values[0] + values[1] + values[2];
+}"#;
+    assert_eq!(
+        potoo_c0_interpreter::run(source, &mut Vec::new()).unwrap(),
+        2
+    );
+}

@@ -14,15 +14,38 @@ pub(crate) fn parse(
     aliases: &mut HashMap<String, Type>,
     native: bool,
 ) -> Result<Vec<Declaration>, Diagnostic> {
-    Parser { tokens, aliases }.program(native)
+    Parser {
+        tokens,
+        aliases,
+        nesting: 0,
+    }
+    .program(native)
 }
 
 struct Parser<'a> {
     tokens: Peekable<IntoIter<Token>>,
     aliases: &'a mut HashMap<String, Type>,
+    nesting: usize,
 }
 
 impl Parser<'_> {
+    fn nested<T>(
+        &mut self,
+        parse: impl FnOnce(&mut Self) -> Result<T, Diagnostic>,
+    ) -> Result<T, Diagnostic> {
+        const MAX_PARSER_NESTING: usize = 64;
+        if self.nesting >= MAX_PARSER_NESTING {
+            return Err(self
+                .current()
+                .location
+                .error("syntax nesting limit exceeded"));
+        }
+        self.nesting += 1;
+        let result = parse(self);
+        self.nesting -= 1;
+        result
+    }
+
     fn current(&mut self) -> &Token {
         self.tokens.peek().expect("lexer appends an end token")
     }
@@ -88,14 +111,26 @@ impl Parser<'_> {
             _ => return Err(token.location.error("expected type")),
         };
 
+        let mut depth = 0;
+        let mut nested = &ty;
+        while let Type::Pointer(inner) | Type::Array(inner) = nested {
+            depth += 1;
+            nested = inner;
+        }
         loop {
+            if !self.at("*") && !self.at("[") {
+                return Ok(ty);
+            }
+            if depth >= 64 {
+                return Err(self.current().location.error("type nesting limit exceeded"));
+            }
+            depth += 1;
             if self.consume("*") {
                 ty = Type::Pointer(Box::new(ty));
-            } else if self.consume("[") {
+            } else {
+                self.expect("[")?;
                 self.expect("]")?;
                 ty = Type::Array(Box::new(ty));
-            } else {
-                return Ok(ty);
             }
         }
     }
@@ -203,6 +238,7 @@ impl Parser<'_> {
             let mut parser = Parser {
                 tokens: tokens.into_iter().peekable(),
                 aliases: self.aliases,
+                nesting: 0,
             };
             while !matches!(parser.current().kind, TokenKind::End) {
                 let location = parser.current().location;
@@ -256,6 +292,10 @@ impl Parser<'_> {
     }
 
     fn statement(&mut self, allow_declaration: bool) -> Result<Statement, Diagnostic> {
+        self.nested(|parser| parser.statement_inner(allow_declaration))
+    }
+
+    fn statement_inner(&mut self, allow_declaration: bool) -> Result<Statement, Diagnostic> {
         let location = self.current().location;
         let kind = if self.consume("{") {
             StatementKind::Block(self.block()?)
@@ -398,10 +438,7 @@ impl Parser<'_> {
                 }
                 self.tokens.next();
                 let value = if postfix {
-                    Expression {
-                        location: operator_location,
-                        kind: ExpressionKind::Literal(Literal::Int(1)),
-                    }
+                    Expression::new(operator_location, ExpressionKind::Literal(Literal::Int(1)))?
                 } else {
                     self.expression(0)?
                 };
@@ -416,6 +453,10 @@ impl Parser<'_> {
     }
 
     fn expression(&mut self, minimum: u8) -> Result<Expression, Diagnostic> {
+        self.nested(|parser| parser.expression_inner(minimum))
+    }
+
+    fn expression_inner(&mut self, minimum: u8) -> Result<Expression, Diagnostic> {
         let mut expression = self.prefix()?;
 
         while let TokenKind::Symbol(operator) = self.current().kind {
@@ -451,7 +492,7 @@ impl Parser<'_> {
                 let right = self.expression(precedence + 1)?;
                 ExpressionKind::Binary(operator, Box::new(expression), Box::new(right))
             };
-            expression = Expression { location, kind };
+            expression = Expression::new(location, kind)?;
         }
 
         Ok(expression)
@@ -470,10 +511,11 @@ impl Parser<'_> {
             }
             TokenKind::Identifier(name) => ExpressionKind::Variable(name),
             TokenKind::Symbol(operator @ ("!" | "-" | "~" | "*")) => {
-                return Ok(Expression {
+                let operand = self.nested(Self::prefix)?;
+                return Expression::new(
                     location,
-                    kind: ExpressionKind::Unary(operator, Box::new(self.prefix()?)),
-                });
+                    ExpressionKind::Unary(operator, Box::new(operand)),
+                );
             }
             TokenKind::Symbol("(") => {
                 let expression = self.expression(0)?;
@@ -499,7 +541,7 @@ impl Parser<'_> {
             }
             _ => return Err(location.error("expected expression")),
         };
-        let mut expression = Expression { location, kind };
+        let mut expression = Expression::new(location, kind)?;
         loop {
             let location = self.current().location;
             let kind = if self.consume("[") {
@@ -509,15 +551,13 @@ impl Parser<'_> {
             } else if self.consume(".") {
                 ExpressionKind::Field(Box::new(expression), self.identifier()?)
             } else if self.consume("->") {
-                let pointer = Expression {
-                    location,
-                    kind: ExpressionKind::Unary("*", Box::new(expression)),
-                };
+                let pointer =
+                    Expression::new(location, ExpressionKind::Unary("*", Box::new(expression)))?;
                 ExpressionKind::Field(Box::new(pointer), self.identifier()?)
             } else {
                 return Ok(expression);
             };
-            expression = Expression { location, kind };
+            expression = Expression::new(location, kind)?;
         }
     }
 }

@@ -4,7 +4,7 @@
 
 Parses C0 source, checks declarations, expressions, statements and purity, then evaluates the checked program with runtime scopes, heap and C0 libraries. This document describes the current local implementation and the boundaries future changes should preserve. The interpreter remains an independent Rust crate; IDE adapters and cross-interpreter orchestration belong outside this repository.
 
-- Package: `potoo-c0-interpreter` `0.3.0`
+- Package: `potoo-c0-interpreter` `0.4.0`
 - License: `GPL-3.0-or-later`
 - Repository: https://github.com/diegopn/potoo-c0-interpreter
 - Executable target(s):

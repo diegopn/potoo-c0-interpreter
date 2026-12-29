@@ -73,7 +73,7 @@ For example, `potoo-c0 hello.c0` runs the sample program and prints `42`.
 
 Source files in one invocation share a compilation unit. `#use "file.c0"` loads source relative to the importing file; `#use <library>` loads a built-in or external C0 library.
 
-The executable invokes `int main()`, prints the returned integer, and exits successfully on a normal return. Runtime diagnostics include C0 locations and the call stack. The `-d` option enables dynamic contract checks. Ordinary `assert` statements run in either mode.
+The executable invokes `int main()`, prints the returned integer, and exits successfully on a normal return. Runtime diagnostics include C0 locations and the call stack. The `-d` option enables dynamic contract checks. Ordinary `assert` statements run in either mode. The parser limits syntax and expression depth to 64. The runtime limits active function calls to 128 and evaluates calls and expressions on an explicit task stack. Parsing and checking still use the host stack, so very small host stacks can overflow. The CLI does not provide the curses terminal service. Embedders can supply it through RuntimeHost.
 
 - `-d` checks function contracts and loop invariants during execution.
 - `--no-purity-check` disables the interpreter's conservative purity analysis.

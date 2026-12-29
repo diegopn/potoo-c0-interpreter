@@ -1,4 +1,3 @@
-use super::scope::{Frame, Place};
 use super::*;
 
 pub(super) fn unary(operator: &str, value: Value) -> Value {
@@ -85,142 +84,45 @@ pub(super) fn boolean(value: Value) -> bool {
     };
     value
 }
+fn scalar_default(ty: &Type) -> Value {
+    match ty {
+        Type::Int => Value::Int(0),
+        Type::Bool => Value::Bool(false),
+        Type::Char => Value::Char(0),
+        Type::String => Value::string([]),
+        Type::Pointer(_) => Value::Pointer(None),
+        Type::Array(_) => Value::Array(None),
+        Type::Struct(_) | Type::Null | Type::Void => unreachable!("validated scalar type"),
+    }
+}
+
 impl<'a, H: RuntimeHost> Evaluator<'a, '_, H> {
     pub(super) fn default_value(&mut self, ty: &Type) -> Value {
-        match ty {
-            Type::Int => Value::Int(0),
-            Type::Bool => Value::Bool(false),
-            Type::Char => Value::Char(0),
-            Type::String => Value::string([]),
-            Type::Pointer(_) => Value::Pointer(None),
-            Type::Array(_) => Value::Array(None),
-            Type::Struct(name) => {
-                let fields = self.program.structures[name.as_str()]
-                    .iter()
-                    .map(|binding| self.default_value(&binding.ty))
-                    .collect();
-                Value::Struct(name.clone(), self.heap.block(fields))
-            }
-            Type::Null | Type::Void => unreachable!("validated allocation type"),
+        if !matches!(ty, Type::Struct(_)) {
+            return scalar_default(ty);
         }
-    }
 
-    pub(super) fn place<'e>(
-        &mut self,
-        expression: &'e Expression,
-        frame: &Frame,
-    ) -> Result<Place<'e>, Diagnostic> {
-        let location = expression.location;
-        Ok(match &expression.kind {
-            ExpressionKind::Variable(name) => Place::Local(name),
-            ExpressionKind::Group(inner) => return self.place(inner, frame),
-            ExpressionKind::Unary("*", value) => match self.expression(value, frame)? {
-                Value::Pointer(Some(memory)) => Place::Slot(memory, 0),
-                Value::Pointer(None) => Place::Invalid(location.error("null pointer dereference")),
-                _ => unreachable!("validated dereference"),
-            },
-            ExpressionKind::Field(base, field) => {
-                let base = self.place(base, frame)?;
-                if matches!(base, Place::Invalid(_)) {
-                    return Ok(base);
-                }
-                let Value::Struct(name, memory) = base.read(frame)? else {
-                    unreachable!("validated field receiver")
-                };
-                let index = self.program.structures[name.as_str()]
-                    .iter()
-                    .position(|binding| binding.name == *field)
-                    .expect("validated field name");
-                Place::Slot(memory, index)
-            }
-            ExpressionKind::Index(base, index) => {
-                let Value::Array(memory) = self.expression(base, frame)? else {
-                    unreachable!("validated array receiver")
-                };
-                let Value::Int(index) = self.expression(index, frame)? else {
-                    unreachable!("validated array index")
-                };
-                let length = memory.as_ref().map_or(0, |values| values.borrow().len());
-                if index >= 0 && (index as usize) < length {
-                    Place::Slot(memory.expect("nonempty array"), index as usize)
-                } else {
-                    Place::Invalid(
-                        location.error(format!("array index {index} is outside length {length}")),
-                    )
-                }
-            }
-            _ => unreachable!("validated memory expression"),
-        })
-    }
-
-    pub(super) fn expression(
-        &mut self,
-        expression: &Expression,
-        frame: &Frame,
-    ) -> Result<Value, Diagnostic> {
-        let location = expression.location;
-        match &expression.kind {
-            ExpressionKind::Literal(literal) => Ok(literal.into()),
-            ExpressionKind::Group(inner) => self.expression(inner, frame),
-            ExpressionKind::Variable(_)
-            | ExpressionKind::Unary("*", _)
-            | ExpressionKind::Index(..)
-            | ExpressionKind::Field(..) => self.place(expression, frame)?.read(frame),
-            ExpressionKind::Call(name, expressions) => {
-                let args = expressions
-                    .iter()
-                    .map(|value| self.expression(value, frame))
-                    .collect::<Result<_, _>>()?;
-                self.call(name, args, location)
-            }
-            ExpressionKind::Unary(operator, operand) => {
-                Ok(unary(operator, self.expression(operand, frame)?))
-            }
-            ExpressionKind::Binary(operator, left, right) => {
-                let left = self.expression(left, frame)?;
-                if matches!(
-                    (*operator, &left),
-                    ("&&", Value::Bool(false)) | ("||", Value::Bool(true))
-                ) {
-                    return Ok(left);
-                }
-                let right = self.expression(right, frame)?;
-                binary(operator, left, right, location)
-            }
-            ExpressionKind::Conditional(condition, yes, no) => {
-                let branch = if boolean(self.expression(condition, frame)?) {
-                    yes
-                } else {
-                    no
-                };
-                self.expression(branch, frame)
-            }
-            ExpressionKind::Allocate(ty, None) => {
-                let value = self.default_value(ty);
-                Ok(Value::Pointer(Some(self.heap.block(vec![value]))))
-            }
-            ExpressionKind::Allocate(ty, Some(length)) => {
-                let Value::Int(length) = self.expression(length, frame)? else {
-                    unreachable!("validated array length")
-                };
-                let length =
-                    usize::try_from(length).map_err(|_| location.error("negative array length"))?;
-                let mut elements = Vec::new();
-                elements
-                    .try_reserve_exact(length)
-                    .map_err(|_| location.error("could not allocate array"))?;
-                elements.resize_with(length, || self.default_value(ty));
-                Ok(Value::Array(Some(self.heap.block(elements))))
-            }
-            ExpressionKind::Length(array) => {
-                let Value::Array(memory) = self.expression(array, frame)? else {
-                    unreachable!("validated length operand")
-                };
-                Ok(Value::Int(
-                    memory.map_or(0, |array| array.borrow().len() as i32),
-                ))
-            }
-            ExpressionKind::Result => Ok(frame.result.clone().expect("validated result binding")),
+        enum Pending<'a> {
+            Value(&'a Type),
+            Struct(&'a str, usize),
         }
+
+        let mut pending = vec![Pending::Value(ty)];
+        let mut values = Vec::new();
+        while let Some(item) = pending.pop() {
+            match item {
+                Pending::Value(Type::Struct(name)) => {
+                    let fields = self.program.structures[name.as_str()];
+                    pending.push(Pending::Struct(name, fields.len()));
+                    pending.extend(fields.iter().rev().map(|field| Pending::Value(&field.ty)));
+                }
+                Pending::Value(ty) => values.push(scalar_default(ty)),
+                Pending::Struct(name, count) => {
+                    let fields = values.split_off(values.len() - count);
+                    values.push(Value::Struct(name.to_owned(), self.heap.block(fields)));
+                }
+            }
+        }
+        values.pop().expect("struct default")
     }
 }
