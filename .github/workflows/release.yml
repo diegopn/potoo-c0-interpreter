@@ -9,7 +9,14 @@ permissions:
   contents: read
 
 jobs:
+  quality:
+    uses: diegopn/potoo-interpreter-quality-suite/.github/workflows/reusable-profile.yml@4ec1ff4831699b418035b8d5ce96f47df781a713
+    with:
+      profile: c0
+      suite_ref: 4ec1ff4831699b418035b8d5ce96f47df781a713
+
   build:
+    needs: quality
     strategy:
       fail-fast: false
       matrix:
