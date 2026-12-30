@@ -26,13 +26,12 @@ pub(super) fn call(
         }
         ("int_tokens" | "parse_ints", [Value::String(text), Value::Int(base)]) => {
             let base = parse_base(*base, location)?;
-            let numbers: Option<Vec<_>> = tokens(text)
-                .map(|token| integer(token, base).map(Value::Int))
-                .collect();
             if name == "int_tokens" {
-                Value::Bool(numbers.is_some())
+                Value::Bool(tokens(text).all(|token| integer(token, base).is_some()))
             } else {
-                let numbers = numbers
+                let numbers = tokens(text)
+                    .map(|token| integer(token, base).map(Value::Int))
+                    .collect::<Option<Vec<_>>>()
                     .ok_or_else(|| location.error("string contains an invalid integer token"))?;
                 Value::Array(Some(heap.block(numbers)))
             }

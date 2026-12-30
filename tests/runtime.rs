@@ -165,3 +165,143 @@ int main() {
     assert_eq!(diagnostic.kind, DiagnosticKind::Runtime);
     assert!(diagnostic.message.contains("precondition failed"));
 }
+
+#[test]
+fn dropping_a_linked_list_before_program_exit_does_not_recurse() {
+    let source = r#"struct node { struct node* next; };
+int main() {
+    struct node* head = NULL;
+    int i = 0;
+    while (i < 30000) {
+        struct node* node = alloc(struct node);
+        node->next = head;
+        head = node;
+        i = i + 1;
+    }
+    head = NULL;
+    return i;
+}"#;
+    assert_eq!(run(source, &mut Vec::new()).unwrap(), 30000);
+}
+
+#[test]
+fn deep_sources_report_diagnostics_on_a_limited_stack() {
+    const CHILD: &str = "POTOO_C0_LIMITED_STACK";
+    if std::env::var_os(CHILD).is_none() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "deep_sources_report_diagnostics_on_a_limited_stack",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "child failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+    std::thread::Builder::new()
+        .stack_size(2 * 1024 * 1024)
+        .spawn(|| {
+            let cases = [
+                format!("int main() {{ return {}1{}; }}", "(".repeat(10_000), ")".repeat(10_000)),
+                format!("int main() {{ return 1{}; }}", "+1".repeat(10_000)),
+                format!("int main() {{ return {}1; }}", "~".repeat(10_000)),
+                format!("int main() {{ int{} x; return 0; }}", "*".repeat(10_000)),
+                format!("int main() {{ {} return 0; {} }}", "{".repeat(10_000), "}".repeat(10_000)),
+                "int f(int n) { if (n == 0) return 0; return f(n-1); } int main() { return f(200); }".to_owned(),
+            ];
+            for source in cases {
+                let error = run(&source, &mut Vec::new()).expect_err("deep source must be rejected");
+                assert!(error.message.contains("limit exceeded"), "{error}");
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn runtime_nesting_runs_on_a_small_stack() {
+    const CHILD: &str = "POTOO_C0_SMALL_RUNTIME_STACK";
+    if std::env::var_os(CHILD).is_none() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "runtime_nesting_runs_on_a_small_stack"])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "child failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+    struct Host;
+    impl RuntimeHost for Host {
+        fn write(&mut self, _bytes: &[u8]) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    std::thread::Builder::new()
+        .stack_size(512 * 1024)
+        .spawn(|| {
+            let source = "int f(int n) { if (n == 0) return 0; return 1 + f(n - 1); } \
+                          int main() { return f(120); }";
+            assert_eq!(run(source, &mut Vec::new()).unwrap(), 120);
+            let error = run(&source.replace("f(120)", "f(200)"), &mut Vec::new()).unwrap_err();
+            assert_eq!(error.kind, DiagnosticKind::Runtime);
+            assert!(error.message.contains("call depth limit exceeded"));
+            assert_eq!(error.call_stack.len(), 128);
+            assert_eq!(error.call_stack.last().unwrap().function, "main");
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+
+    let mut expression = "f(n - 1)".to_owned();
+    for _ in 0..24 {
+        expression = format!("1 + ({expression})");
+    }
+    let source = format!(
+        "int f(int n) {{ if (n == 0) return 0; return {expression}; }} \
+         int main() {{ return f(80); }}"
+    );
+    let parsed = parse([Source::new("small-stack.c0", source)], &[], &mut ()).unwrap();
+    let checked = parsed.check(CheckOptions::default()).unwrap();
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .stack_size(512 * 1024)
+            .spawn_scoped(scope, || checked.run(&mut Host, RunOptions::default()))
+            .unwrap()
+            .join()
+            .unwrap()
+    })
+    .map(|result| assert_eq!(result, 1920))
+    .unwrap();
+
+    let mut source = "struct S0 { int value; };".to_owned();
+    for index in 1..2000 {
+        source.push_str(&format!(
+            "struct S{index} {{ struct S{} value; }};",
+            index - 1
+        ));
+    }
+    source.push_str("int main() { struct S1999* p = alloc(struct S1999); return 0; }");
+    let parsed = parse([Source::new("nested-structs.c0", source)], &[], &mut ()).unwrap();
+    let checked = parsed.check(CheckOptions::default()).unwrap();
+    std::thread::scope(|scope| {
+        let result = std::thread::Builder::new()
+            .stack_size(512 * 1024)
+            .spawn_scoped(scope, || checked.run(&mut Host, RunOptions::default()))
+            .unwrap()
+            .join()
+            .unwrap()
+            .unwrap();
+        assert_eq!(result, 0);
+    });
+}

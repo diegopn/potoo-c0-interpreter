@@ -25,6 +25,23 @@ impl HeapBlock {
     }
 }
 
+impl Drop for HeapBlock {
+    fn drop(&mut self) {
+        let mut pending = std::mem::take(self.values.get_mut());
+        while let Some(value) = pending.pop() {
+            let child = match value {
+                Value::Pointer(Some(child))
+                | Value::Array(Some(child))
+                | Value::Struct(_, child) => child,
+                _ => continue,
+            };
+            if let Ok(mut child) = Rc::try_unwrap(child) {
+                pending.append(child.values.get_mut());
+            }
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) enum Value {
     Int(i32),

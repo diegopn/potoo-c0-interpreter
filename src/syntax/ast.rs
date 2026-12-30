@@ -1,6 +1,6 @@
 use std::{fmt, sync::Arc};
 
-use crate::Location;
+use crate::{Diagnostic, Location};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Type {
@@ -104,6 +104,7 @@ pub(crate) struct Contract {
 pub(crate) struct Expression {
     pub(crate) location: Location,
     pub(crate) kind: ExpressionKind,
+    depth: usize,
 }
 
 pub(crate) enum ExpressionKind {
@@ -122,6 +123,36 @@ pub(crate) enum ExpressionKind {
 }
 
 impl Expression {
+    pub(crate) fn new(location: Location, kind: ExpressionKind) -> Result<Self, Diagnostic> {
+        const MAX_EXPRESSION_DEPTH: usize = 64;
+        let child_depth = match &kind {
+            ExpressionKind::Call(_, arguments) => {
+                arguments.iter().map(|arg| arg.depth).max().unwrap_or(0)
+            }
+            ExpressionKind::Unary(_, child)
+            | ExpressionKind::Group(child)
+            | ExpressionKind::Field(child, _)
+            | ExpressionKind::Length(child)
+            | ExpressionKind::Allocate(_, Some(child)) => child.depth,
+            ExpressionKind::Binary(_, left, right) | ExpressionKind::Index(left, right) => {
+                left.depth.max(right.depth)
+            }
+            ExpressionKind::Conditional(condition, yes, no) => {
+                condition.depth.max(yes.depth).max(no.depth)
+            }
+            _ => 0,
+        };
+        let depth = child_depth + 1;
+        if depth > MAX_EXPRESSION_DEPTH {
+            return Err(location.error("expression nesting limit exceeded"));
+        }
+        Ok(Self {
+            location,
+            kind,
+            depth,
+        })
+    }
+
     pub(crate) fn is_lvalue(&self) -> bool {
         match &self.kind {
             ExpressionKind::Variable(_) => true,
