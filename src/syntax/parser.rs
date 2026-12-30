@@ -489,6 +489,9 @@ impl Parser<'_> {
                     Box::new(else_branch),
                 )
             } else {
+                if matches!(self.current().kind, TokenKind::Symbol("-" | "+")) {
+                    return Err(self.current().location.error("parenthesize a signed operand after a binary operator, for example 3 + (-2)"));
+                }
                 let right = self.expression(precedence + 1)?;
                 ExpressionKind::Binary(operator, Box::new(expression), Box::new(right))
             };

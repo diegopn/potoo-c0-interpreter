@@ -190,11 +190,11 @@ fn for_step_cannot_reference_a_declaration_in_its_body() {
 #[test]
 fn c0_integer_arithmetic_uses_signed_division_and_modular_words() {
     let source = r#"int main() {
-    assert(2147483647 + 1 == -2147483648);
-    assert(-7 / 3 == -2);
-    assert(-7 % 3 == -1);
-    assert((-5 >> 1) == -3);
-    assert((1 << 31) == -2147483648);
+    assert(2147483647 + 1 == (-2147483648));
+    assert(-7 / 3 == (-2));
+    assert(-7 % 3 == (-1));
+    assert((-5 >> 1) == (-3));
+    assert((1 << 31) == (-2147483648));
     return 0;
 }"#;
 
@@ -205,10 +205,10 @@ fn c0_integer_arithmetic_uses_signed_division_and_modular_words() {
 fn c0_arithmetic_exceptions_cover_division_overflow_and_shift_range() {
     for expression in [
         "1 / 0",
-        "-2147483648 / -1",
-        "-2147483648 % -1",
+        "-2147483648 / (-1)",
+        "-2147483648 % (-1)",
         "1 << 32",
-        "1 >> -1",
+        "1 >> (-1)",
     ] {
         let source = format!("int main() {{ return {expression}; }}");
         let diagnostic = execute(&source, false).unwrap_err();
@@ -232,10 +232,10 @@ fn string_and_integer_parsing_libraries_follow_their_documented_edges() {
 #use <util>
 int main() {
     int* minimum = parse_int("0x80000000", 16);
-    assert(minimum != NULL && *minimum == -2147483648);
+    assert(minimum != NULL && *minimum == (-2147483648));
     assert(string_equal(int2hex(-1), "FFFFFFFF"));
     assert(string_equal(int2hex(-2147483648), "80000000"));
-    assert(string_compare("a", "b") == -1);
+    assert(string_compare("a", "b") == (-1));
     assert(string_compare("b", "a") == 1);
     assert(string_compare("same", "same") == 0);
     char[] characters = string_to_chararray("A\n");
