@@ -1,21 +1,21 @@
 use super::*;
 use crate::syntax::Function;
 
-pub(super) type Scope = HashMap<String, Option<Value>>;
+pub(super) type Scope<'a> = HashMap<&'a str, Option<Value>>;
 
-pub(super) struct Frame {
-    pub(super) scopes: Vec<Scope>,
+pub(super) struct Frame<'a> {
+    pub(super) scopes: Vec<Scope<'a>>,
     pub(super) declaration_scope: usize,
     pub(super) result: Option<Value>,
 }
 
-impl Frame {
-    pub(super) fn parameters(function: &Function, args: &[Value]) -> Self {
+impl<'a> Frame<'a> {
+    pub(super) fn parameters(function: &'a Function, args: &[Value]) -> Self {
         let parameters = function
             .parameters
             .iter()
             .zip(args)
-            .map(|(parameter, value)| (parameter.name.clone(), Some(value.clone())))
+            .map(|(parameter, value)| (parameter.name.as_str(), Some(value.clone())))
             .collect();
         Self {
             scopes: vec![parameters],
@@ -42,19 +42,23 @@ impl Frame {
         *variable = Some(value);
     }
 
-    pub(super) fn prepare_scope(&mut self, statements: &[Statement]) {
-        fn declarations(statement: &Statement, names: &mut Vec<String>) {
+    pub(super) fn prepare_scope(&mut self, statements: &'a [Statement]) {
+        fn declarations<'a>(statement: &'a Statement, scope: &mut Scope<'a>) {
             match &statement.kind {
                 StatementKind::Block(_) => {}
-                StatementKind::Declare(binding, _) => names.push(binding.name.clone()),
+                StatementKind::Declare(binding, _) => {
+                    if !scope.contains_key(binding.name.as_str()) {
+                        scope.insert(binding.name.as_str(), None);
+                    }
+                }
                 StatementKind::If(_, yes, no) => {
-                    declarations(yes, names);
+                    declarations(yes, scope);
                     if let Some(no) = no {
-                        declarations(no, names);
+                        declarations(no, scope);
                     }
                 }
                 StatementKind::Loop { body, .. } | StatementKind::Guard(_, body) => {
-                    declarations(body, names);
+                    declarations(body, scope);
                 }
                 StatementKind::Assign(_, _, _)
                 | StatementKind::Expression(_)
@@ -65,13 +69,9 @@ impl Frame {
             }
         }
 
-        let mut names = Vec::new();
-        for statement in statements {
-            declarations(statement, &mut names);
-        }
         let scope = &mut self.scopes[self.declaration_scope];
-        for name in names {
-            scope.entry(name).or_insert(None);
+        for statement in statements {
+            declarations(statement, scope);
         }
     }
 }
