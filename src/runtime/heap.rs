@@ -147,8 +147,7 @@ impl Heap {
     }
 
     pub(crate) fn clear(&mut self) {
-        let blocks: Vec<_> = self.blocks.iter().filter_map(Weak::upgrade).collect();
-        for block in &blocks {
+        for block in self.blocks.iter().filter_map(Weak::upgrade) {
             block.borrow_mut().clear();
         }
     }

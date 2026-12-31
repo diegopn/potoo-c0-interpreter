@@ -56,7 +56,7 @@ struct Machine<'a, 'e, 'host, H> {
     evaluator: &'e mut Evaluator<'a, 'host, H>,
     tasks: Vec<Task<'a>>,
     operands: Vec<Operand<'a>>,
-    frames: Vec<Frame>,
+    frames: Vec<Frame<'a>>,
 }
 
 pub(super) fn run<'a, H: RuntimeHost>(
@@ -94,11 +94,11 @@ pub(super) fn run<'a, H: RuntimeHost>(
 }
 
 impl<'a, H: RuntimeHost> Machine<'a, '_, '_, H> {
-    fn frame(&self) -> &Frame {
+    fn frame(&self) -> &Frame<'a> {
         self.frames.last().expect("active frame")
     }
 
-    fn frame_mut(&mut self) -> &mut Frame {
+    fn frame_mut(&mut self) -> &mut Frame<'a> {
         self.frames.last_mut().expect("active frame")
     }
 
@@ -362,7 +362,12 @@ impl<'a, H: RuntimeHost> Machine<'a, '_, '_, H> {
             Task::Declare(binding) => {
                 let value = self.value();
                 let frame = self.frame_mut();
-                frame.scopes[frame.declaration_scope].insert(binding.name.clone(), Some(value));
+                let scope = &mut frame.scopes[frame.declaration_scope];
+                if let Some(slot) = scope.get_mut(binding.name.as_str()) {
+                    *slot = Some(value);
+                } else {
+                    scope.insert(binding.name.as_str(), Some(value));
+                }
             }
             Task::AssignPlace(operator, expression, location) => {
                 let destination = self.place();
@@ -545,7 +550,7 @@ impl<'a, H: RuntimeHost> Machine<'a, '_, '_, H> {
             }
             StatementKind::Declare(binding, None) => {
                 let frame = self.frame_mut();
-                frame.scopes[frame.declaration_scope].insert(binding.name.clone(), None);
+                frame.scopes[frame.declaration_scope].insert(binding.name.as_str(), None);
             }
             StatementKind::Assign(target, operator, expression) => {
                 self.tasks

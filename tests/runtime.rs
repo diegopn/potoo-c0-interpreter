@@ -305,3 +305,25 @@ fn runtime_nesting_runs_on_a_small_stack() {
         assert_eq!(result, 0);
     });
 }
+
+#[test]
+fn declarations_in_repeated_nested_scopes_preserve_values() {
+    let source = r#"int main() {
+        int initial = 1;
+        int result = 0;
+        int i = 0;
+        while (i < 3) {
+            int value = i + 2;
+            { int inner = value * 2; result = result + inner; }
+            i = i + 1;
+        }
+        return result + initial;
+    }"#;
+    assert_eq!(run(source, &mut Vec::new()).unwrap(), 19);
+}
+
+#[test]
+fn repeated_scopes_keep_sibling_names_separate() {
+    let source = "int main() { int total=0; int i=0; while(i<3) { { int same_name=1; total=total+same_name; } { int same_name=10; total=total+same_name; } i=i+1; } return total; }";
+    assert_eq!(run(source, &mut Vec::new()).unwrap(), 33);
+}
